@@ -1,0 +1,72 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: application-alerts
+  namespace: monitoring
+  labels:
+    release: kube-prometheus-stack
+spec:
+  groups:
+  # ─── Pod Health ────────────────────────────────────────────────
+  - name: pod-health
+    rules:
+    - alert: PodCrashLooping
+      expr: rate(kube_pod_container_status_restarts_total[15m]) * 60 > 1
+      for: 2m
+      labels:
+        severity: warning
+        team: platform
+      annotations:
+        summary: "Pod {{ $labels.namespace }}/{{ $labels.pod }} is crash looping"
+        description: "Pod has restarted multiple times per minute over the last 15 minutes."
+
+    - alert: PodNotReady
+      expr: |
+        kube_pod_status_ready{condition="true"} == 0
+        and
+        kube_pod_status_phase{phase=~"Pending|Running"} == 1
+      for: 5m
+      labels:
+        severity: warning
+      annotations:
+        summary: "Pod {{ $labels.namespace }}/{{ $labels.pod }} not ready"
+        description: "Pod has been in a non-ready state for more than 5 minutes."
+
+  # ─── HTTP Performance ──────────────────────────────────────────
+  - name: http-errors
+    rules:
+    - alert: HighHTTPErrorRate
+      expr: |
+        sum(rate(http_requests_total{status=~"5.."}[5m]))
+        / sum(rate(http_requests_total[5m])) * 100 > 5
+      for: 2m
+      labels:
+        severity: critical
+      annotations:
+        summary: "High HTTP 5xx error rate: {{ $value | humanize }}%"
+        description: "More than 5% of HTTP requests are returning 5xx errors."
+
+    - alert: HighRequestLatency
+      expr: |
+        histogram_quantile(0.95, rate(http_request_duration_seconds_bucket[5m])) > 1
+      for: 2m
+      labels:
+        severity: warning
+      annotations:
+        summary: "P95 request latency is {{ $value | humanize }}s"
+        description: "95th percentile request latency has been above 1 second for 2 minutes."
+
+  # ─── Infrastructure ────────────────────────────────────────────
+  - name: resource-usage
+    rules:
+    - alert: NodeHighCPU
+      expr: |
+        100 - (avg by(instance) (
+          rate(node_cpu_seconds_total{mode="idle"}[5m])
+        ) * 100) > 90
+      for: 5m
+      labels:
+        severity: warning
+      annotations:
+        summary: "Node {{ $labels.instance }} CPU > 90%"
+        description: "Node CPU usage is high."

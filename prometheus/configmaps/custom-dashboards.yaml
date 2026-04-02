@@ -1,0 +1,83 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: application-dashboard
+  namespace: monitoring
+  labels:
+    grafana_dashboard: "1"
+data:
+  application-dashboard.json: |
+    {
+      "title": "Application Metrics (Project 7)",
+      "uid": "app-metrics-p7",
+      "panels": [
+        {
+          "title": "Requests Per Second (RPS)",
+          "type": "stat",
+          "gridPos": {"x": 0, "y": 0, "w": 8, "h": 4},
+          "targets": [{
+            "expr": "sum(rate(http_requests_total[2m]))",
+            "legendFormat": "RPS"
+          }]
+        },
+        {
+          "title": "HTTP 5xx Error Rate",
+          "type": "gauge",
+          "gridPos": {"x": 8, "y": 0, "w": 8, "h": 4},
+          "fieldConfig": {
+            "defaults": {
+              "thresholds": {
+                "steps": [
+                  {"color": "green", "value": 0},
+                  {"color": "yellow", "value": 1},
+                  {"color": "red", "value": 5}
+                ]
+              },
+              "max": 100, "unit": "percent"
+            }
+          },
+          "targets": [{
+            "expr": "sum(rate(http_requests_total{status=~\"5..\"}[2m])) / sum(rate(http_requests_total[2m])) * 100"
+          }]
+        },
+        {
+          "title": "Latency (P50, P95, P99)",
+          "type": "timeseries",
+          "gridPos": {"x": 0, "y": 4, "w": 16, "h": 8},
+          "targets": [
+            {
+              "expr": "histogram_quantile(0.50, rate(http_request_duration_seconds_bucket[2m]))",
+              "legendFormat": "P50"
+            },
+            {
+              "expr": "histogram_quantile(0.95, rate(http_request_duration_seconds_bucket[2m]))",
+              "legendFormat": "P95"
+            },
+            {
+              "expr": "histogram_quantile(0.99, rate(http_request_duration_seconds_bucket[2m]))",
+              "legendFormat": "P99"
+            }
+          ]
+        },
+        {
+          "title": "CPU Usage per Pod",
+          "type": "timeseries",
+          "gridPos": {"x": 0, "y": 12, "w": 8, "h": 8},
+          "targets": [{
+            "expr": "rate(container_cpu_usage_seconds_total{namespace=\"default\",container!=\"\"}[2m]) * 1000",
+            "legendFormat": "{{ pod }}"
+          }]
+        },
+        {
+          "title": "Memory Usage per Pod",
+          "type": "timeseries",
+          "gridPos": {"x": 8, "y": 12, "w": 8, "h": 8},
+          "targets": [{
+            "expr": "container_memory_working_set_bytes{namespace=\"default\",container!=\"\"}",
+            "legendFormat": "{{ pod }}"
+          }]
+        }
+      ],
+      "time": {"from": "now-30m", "to": "now"},
+      "refresh": "10s"
+    }
